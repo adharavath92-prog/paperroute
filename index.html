@@ -1,0 +1,46 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>PaperRoute · Document triage</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6ef;color:#162f2a;font:16px/1.5 system-ui}main{max-width:1060px;margin:auto;padding:24px}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{padding-bottom:22px;border-bottom:1px solid #ccd5cc}strong{font-size:22px;letter-spacing:-1px}i{display:inline-block;background:#184c41;color:#d6fa86;padding:3px 11px;border-radius:10px;margin-right:9px;font-style:normal}small,label{font-size:13px;font-weight:600}h1{font-size:clamp(35px,6vw,64px);letter-spacing:-.06em;line-height:1.02;margin:38px 0 12px}p{margin:8px 0 20px;color:#526962}section{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;margin:30px 0}article,aside,footer{border-radius:20px;background:white;padding:24px;border:1px solid #dde3d8}aside{background:#133c34;color:#fff}aside p{color:#c8ddd7}textarea{display:block;background:#fafbf8;border:1px solid #d5ded2;resize:vertical;width:100%;padding:16px;font:15px/1.6 monospace;margin:16px 0;border-radius:12px;color:inherit}button,select{border:none;border-radius:9px;font:600 14px system-ui;background:#edf1eb;color:#183e35;padding:11px;cursor:pointer}button:hover{filter:brightness(.92)}button:disabled{opacity:.5;cursor:default}.primary{background:#c7f879;padding:14px 21px}#run{width:100%;margin-top:16px}h2{font-size:34px;letter-spacing:-1.5px;margin:12px 0 0}#why{min-height:54px}#rows{width:100%;overflow-wrap:anywhere}#rows div{border-top:1px solid #dde4df;padding:12px 0}#rows span{flex:1;min-width:120px}#state{color:#caf78b;letter-spacing:1.5px}#note{font-size:13px}footer{margin-bottom:18px}@media(max-width:740px){section{grid-template-columns:1fr}main{padding:16px}article,aside,footer{padding:16px}.row{gap:6px}}
+</style>
+<main><header><strong><i>↗</i>PaperRoute</strong><small>● Local processing · Demo</small></header>
+<h1>Sort your paperwork.</h1><p>Paste English text or open a .txt file. Check the suggested folder before adding it to your list.</p>
+<section><article><div class=row><label for=doc>01 &nbsp; Document text</label><button id=openFile>Open .txt</button><input type=file accept=".txt" id=file hidden></div>
+<textarea id=doc rows=7 maxlength=50000 placeholder="Paste a document here…">TAX INVOICE #1042
+Vendor: Cedar Office Supplies
+GST: ₹180
+Balance due: ₹1,180
+Payment terms: 15 days</textarea>
+<div class=row id=samples></div><button class=primary id=run>Suggest folder →</button></article>
+<aside><small id=state>02 &nbsp; SUGGESTION</small><div aria-live=polite><h2 id=result>Ready</h2><p id=why></p></div>
+<label for=folder>Confirm or correct the folder</label><div class=row><select id=folder></select><button class=primary id=add>Add to list</button></div>
+<p id=note>Small demo model trained on synthetic examples. Always check the original document.</p></aside></section>
+<footer><strong id=count>Reviewed · 0</strong><div><button id=clear>Clear list</button> <button id=download>Export CSV</button></div><div id=rows></div></footer>
+<small>Session only · Refresh to erase. The CSV includes labels and row numbers only. No scans or PDFs.</small></main>
+<script>
+const $=id=>document.getElementById(id);
+const examples={
+Invoice:['tax invoice gst amount due payment terms','invoice balance due payable net bill to','invoice number vendor gst subtotal due date','tax invoice total outstanding payment due'],
+'Purchase order':['purchase order po quantity delivery address','order number buyer supplier delivery schedule','purchase order ship to quantity ordered','po number purchase order delivery terms units'],
+Receipt:['payment receipt paid cash received','receipt transaction successful paid via upi','receipt payment received thank you','cash receipt transaction id paid in full']};
+const labels=Object.keys(examples),tokens=s=>s.toLowerCase().match(/[a-z]+/g)||[];
+const data=Object.values(examples).map(a=>tokens(a.join(' '))),vocab=new Set(data.flat());
+const markers=[/\binvoice\b|\bbalance due\b/i,/\bpurchase order\b|\bpo\b/i,/\breceipt\b|\bpayment received\b/i];
+function classify(s){
+ const words=[...new Set(tokens(s).filter(w=>vocab.has(w)))];
+ const scores=data.map((a,i)=>({i,n:words.reduce((sum,w)=>sum+Math.log((1+a.filter(x=>x===w).length)/(vocab.size+a.length)),0)})).sort((a,b)=>b.n-a.n);
+ const best=scores[0].i,ok=words.length>=2&&markers.filter(x=>x.test(s)).length===1&&markers[best].test(s)&&scores[0].n-scores[1].n>=.65;
+ return {label:ok?labels[best]:'Review',why:(ok?'Matched words: ':'Weak or conflicting evidence. Check manually. Recognised: ')+(words.slice(0,8).join(', ')||'none')};
+}
+const docs=[$('doc').value,'Purchase order PO-72\nQuantity: 30 units\nDelivery address: Hyderabad','Receipt #39\nPayment received via UPI\nPaid in full','Please call our office tomorrow.'];
+const list=[];let suggestion='';
+for(const [i,name] of ['Invoice','Order','Receipt','Other'].entries()){let b=document.createElement('button');b.textContent=name;b.onclick=()=>{$('doc').value=docs[i];run()};$('samples').append(b)}
+for(const name of ['Choose folder',...labels,'Other'])$('folder').add(new Option(name,name==='Choose folder'?'':name));
+function reset(){suggestion='';$('folder').value='';$('result').textContent='Ready';$('why').textContent='Select Suggest folder to check this text.';$('add').disabled=true}
+function run(){reset();if(!$('doc').value.trim())return;const r=classify($('doc').value);suggestion=r.label;$('result').textContent=r.label;$('why').textContent=r.why;$('folder').value=r.label==='Review'?'':r.label;$('add').disabled=!$('folder').value}
+$('doc').oninput=reset;$('run').onclick=run;$('folder').onchange=()=>{$('add').disabled=!suggestion||!$('folder').value};
+$('openFile').onclick=()=>$('file').click();$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';if(!/\.txt$/i.test(f.name)||f.size>50000)return alert('Choose a .txt file up to 50 KB.');$('doc').value=await f.text();run()};
+function draw(){$('rows').replaceChildren();$('count').textContent='Reviewed · '+list.length;$('download').disabled=!list.length;list.forEach(([a,b],i)=>{let d=document.createElement('div'),span=document.createElement('span'),btn=document.createElement('button');d.className='row';span.textContent='#'+(i+1)+'   '+a+' → '+b;btn.textContent='Remove';btn.onclick=()=>{list.splice(i,1);draw()};d.append(span,btn);$('rows').append(d)})}
+$('add').onclick=()=>{list.push([suggestion,$('folder').value]);$('doc').value='';reset();draw()};$('clear').onclick=()=>{list.length=0;draw()};
+$('download').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['Row,Suggested,Confirmed',...list.map((r,i)=>[i+1,...r].join(','))].join('\r\n')],{type:'text/csv'}));a.download='paperroute.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+draw();run()
+</script></html>
