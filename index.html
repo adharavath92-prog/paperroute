@@ -1,46 +1,188 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>PaperRoute · Document triage</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6ef;color:#162f2a;font:16px/1.5 system-ui}main{max-width:1060px;margin:auto;padding:24px}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{padding-bottom:22px;border-bottom:1px solid #ccd5cc}strong{font-size:22px;letter-spacing:-1px}i{display:inline-block;background:#184c41;color:#d6fa86;padding:3px 11px;border-radius:10px;margin-right:9px;font-style:normal}small,label{font-size:13px;font-weight:600}h1{font-size:clamp(35px,6vw,64px);letter-spacing:-.06em;line-height:1.02;margin:38px 0 12px}p{margin:8px 0 20px;color:#526962}section{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;margin:30px 0}article,aside,footer{border-radius:20px;background:white;padding:24px;border:1px solid #dde3d8}aside{background:#133c34;color:#fff}aside p{color:#c8ddd7}textarea{display:block;background:#fafbf8;border:1px solid #d5ded2;resize:vertical;width:100%;padding:16px;font:15px/1.6 monospace;margin:16px 0;border-radius:12px;color:inherit}button,select{border:none;border-radius:9px;font:600 14px system-ui;background:#edf1eb;color:#183e35;padding:11px;cursor:pointer}button:hover{filter:brightness(.92)}button:disabled{opacity:.5;cursor:default}.primary{background:#c7f879;padding:14px 21px}#run{width:100%;margin-top:16px}h2{font-size:34px;letter-spacing:-1.5px;margin:12px 0 0}#why{min-height:54px}#rows{width:100%;overflow-wrap:anywhere}#rows div{border-top:1px solid #dde4df;padding:12px 0}#rows span{flex:1;min-width:120px}#state{color:#caf78b;letter-spacing:1.5px}#note{font-size:13px}footer{margin-bottom:18px}@media(max-width:740px){section{grid-template-columns:1fr}main{padding:16px}article,aside,footer{padding:16px}.row{gap:6px}}
-</style>
-<main><header><strong><i>↗</i>PaperRoute</strong><small>● Local processing · Demo</small></header>
-<h1>Sort your paperwork.</h1><p>Paste English text or open a .txt file. Check the suggested folder before adding it to your list.</p>
-<section><article><div class=row><label for=doc>01 &nbsp; Document text</label><button id=openFile>Open .txt</button><input type=file accept=".txt" id=file hidden></div>
-<textarea id=doc rows=7 maxlength=50000 placeholder="Paste a document here…">TAX INVOICE #1042
-Vendor: Cedar Office Supplies
-GST: ₹180
-Balance due: ₹1,180
-Payment terms: 15 days</textarea>
-<div class=row id=samples></div><button class=primary id=run>Suggest folder →</button></article>
-<aside><small id=state>02 &nbsp; SUGGESTION</small><div aria-live=polite><h2 id=result>Ready</h2><p id=why></p></div>
-<label for=folder>Confirm or correct the folder</label><div class=row><select id=folder></select><button class=primary id=add>Add to list</button></div>
-<p id=note>Small demo model trained on synthetic examples. Always check the original document.</p></aside></section>
-<footer><strong id=count>Reviewed · 0</strong><div><button id=clear>Clear list</button> <button id=download>Export CSV</button></div><div id=rows></div></footer>
-<small>Session only · Refresh to erase. The CSV includes labels and row numbers only. No scans or PDFs.</small></main>
-<script>
-const $=id=>document.getElementById(id);
-const examples={
-Invoice:['tax invoice gst amount due payment terms','invoice balance due payable net bill to','invoice number vendor gst subtotal due date','tax invoice total outstanding payment due'],
-'Purchase order':['purchase order po quantity delivery address','order number buyer supplier delivery schedule','purchase order ship to quantity ordered','po number purchase order delivery terms units'],
-Receipt:['payment receipt paid cash received','receipt transaction successful paid via upi','receipt payment received thank you','cash receipt transaction id paid in full']};
-const labels=Object.keys(examples),tokens=s=>s.toLowerCase().match(/[a-z]+/g)||[];
-const data=Object.values(examples).map(a=>tokens(a.join(' '))),vocab=new Set(data.flat());
-const markers=[/\binvoice\b|\bbalance due\b/i,/\bpurchase order\b|\bpo\b/i,/\breceipt\b|\bpayment received\b/i];
-function classify(s){
- const words=[...new Set(tokens(s).filter(w=>vocab.has(w)))];
- const scores=data.map((a,i)=>({i,n:words.reduce((sum,w)=>sum+Math.log((1+a.filter(x=>x===w).length)/(vocab.size+a.length)),0)})).sort((a,b)=>b.n-a.n);
- const best=scores[0].i,ok=words.length>=2&&markers.filter(x=>x.test(s)).length===1&&markers[best].test(s)&&scores[0].n-scores[1].n>=.65;
- return {label:ok?labels[best]:'Review',why:(ok?'Matched words: ':'Weak or conflicting evidence. Check manually. Recognised: ')+(words.slice(0,8).join(', ')||'none')};
-}
-const docs=[$('doc').value,'Purchase order PO-72\nQuantity: 30 units\nDelivery address: Hyderabad','Receipt #39\nPayment received via UPI\nPaid in full','Please call our office tomorrow.'];
-const list=[];let suggestion='';
-for(const [i,name] of ['Invoice','Order','Receipt','Other'].entries()){let b=document.createElement('button');b.textContent=name;b.onclick=()=>{$('doc').value=docs[i];run()};$('samples').append(b)}
-for(const name of ['Choose folder',...labels,'Other'])$('folder').add(new Option(name,name==='Choose folder'?'':name));
-function reset(){suggestion='';$('folder').value='';$('result').textContent='Ready';$('why').textContent='Select Suggest folder to check this text.';$('add').disabled=true}
-function run(){reset();if(!$('doc').value.trim())return;const r=classify($('doc').value);suggestion=r.label;$('result').textContent=r.label;$('why').textContent=r.why;$('folder').value=r.label==='Review'?'':r.label;$('add').disabled=!$('folder').value}
-$('doc').oninput=reset;$('run').onclick=run;$('folder').onchange=()=>{$('add').disabled=!suggestion||!$('folder').value};
-$('openFile').onclick=()=>$('file').click();$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';if(!/\.txt$/i.test(f.name)||f.size>50000)return alert('Choose a .txt file up to 50 KB.');$('doc').value=await f.text();run()};
-function draw(){$('rows').replaceChildren();$('count').textContent='Reviewed · '+list.length;$('download').disabled=!list.length;list.forEach(([a,b],i)=>{let d=document.createElement('div'),span=document.createElement('span'),btn=document.createElement('button');d.className='row';span.textContent='#'+(i+1)+'   '+a+' → '+b;btn.textContent='Remove';btn.onclick=()=>{list.splice(i,1);draw()};d.append(span,btn);$('rows').append(d)})}
-$('add').onclick=()=>{list.push([suggestion,$('folder').value]);$('doc').value='';reset();draw()};$('clear').onclick=()=>{list.length=0;draw()};
-$('download').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['Row,Suggested,Confirmed',...list.map((r,i)=>[i+1,...r].join(','))].join('\r\n')],{type:'text/csv'}));a.download='paperroute.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-draw();run()
-</script></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PaperRoute • Document inbox</title>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data:;worker-src 'self' blob:;object-src 'none';base-uri 'none';form-action 'none'"
+    />
+    <link rel="stylesheet" href="studio.css" />
+  </head>
+  <body>
+    <svg style="display: none" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="i-layers" viewBox="0 0 24 24">
+        <path
+          d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+        />
+        <path
+          d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
+        />
+        <path
+          d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
+        />
+      </symbol>
+      <symbol id="i-circle-help" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5" />
+        <path d="M12 17h.01" />
+      </symbol>
+      <symbol id="i-user-round" viewBox="0 0 24 24">
+        <circle cx="12" cy="8" r="5" />
+        <path d="M20 21a8 8 0 0 0-16 0" />
+      </symbol>
+      <symbol id="i-log-in" viewBox="0 0 24 24">
+        <path d="m10 17 5-5-5-5" />
+        <path d="M15 12H3" />
+        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 15V3" />
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <path d="m7 10 5 5 5-5" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M5 12h14" />
+        <path d="M12 5v14" />
+      </symbol>
+      <symbol id="i-shield-check" viewBox="0 0 24 24">
+        <path
+          d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+        />
+        <path d="m9 12 2 2 4-4" />
+      </symbol>
+      <symbol id="i-cloud-upload" viewBox="0 0 24 24">
+        <path d="M12 13v8" />
+        <path d="M5 16.75A7 7 0 1 1 15.71 9h1.79a4.5 4.5 0 0 1 1.5 8.742" />
+        <path d="m9 16 3-3 3 3" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <path d="m21 21-4.34-4.34" />
+        <circle cx="11" cy="11" r="8" />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M18 6 6 18" />
+        <path d="m6 6 12 12" />
+      </symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24">
+        <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+        <path
+          d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"
+        />
+      </symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 6v6l4 2" />
+      </symbol>
+      <symbol id="i-circle-check" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="m16 9-5.5 5.5L8 12" />
+      </symbol>
+      <symbol id="i-indian-rupee" viewBox="0 0 24 24">
+        <path d="m14 20-8-8h4c5.333 0 5.333-8 0-8" />
+        <path d="M6 4h12" />
+        <path d="M6 8h12" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+      </symbol>
+      <symbol id="i-receipt" viewBox="0 0 24 24">
+        <path d="M12 17V7" />
+        <path d="M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8" />
+        <path
+          d="M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z"
+        />
+      </symbol>
+      <symbol id="i-file-text" viewBox="0 0 24 24">
+        <path
+          d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+        />
+        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+        <path d="M10 9H8" />
+        <path d="M16 13H8" />
+        <path d="M16 17H8" />
+      </symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24">
+        <path d="m9 18 6-6-6-6" />
+      </symbol>
+    </svg>
+    <aside>
+      <div class="logo"><b data-i="layers"></b>PaperRoute</div>
+      <small>WORKSPACE</small>
+      <nav id="nav"></nav>
+      <div class="bottom">
+        <button id="help" data-i="circle-help">How it works</button>
+        <div class="identity">
+          <b data-i="user-round"></b>
+          <div>
+            <strong id="who">Guest</strong><br /><span id="mode"
+              >Session only</span
+            >
+          </div>
+        </div>
+        <button id="auth" data-i="log-in">Log in</button>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <div>
+          <span id="eyebrow">Workspace &nbsp; / &nbsp; Overview</span>
+          <h1 id="title">Document inbox</h1>
+        </div>
+        <div class="actions">
+          <button id="csv" data-i="download">Export CSV</button
+          ><button class="primary" id="new" data-i="plus">Add document</button>
+        </div>
+      </header>
+      <div class="notice" id="guest">
+        <span data-i="shield-check"
+          >Guest mode · Changes disappear on refresh.</span
+        ><button id="join">Create local account</button>
+      </div>
+      <section id="stats"></section>
+      <button id="drop">
+        <b data-i="cloud-upload"></b
+        ><strong>Drop documents here or <u>browse files</u></strong
+        ><span>Text PDFs or TXT · Up to 20 files, 5 MB each</span>
+      </button>
+      <input type="file" id="files" multiple hidden accept=".txt,.pdf" />
+      <div id="feedback" role="status"></div>
+      <article>
+        <div class="tools">
+          <h2>Documents <span id="num"></span></h2>
+          <label class="search" data-i="search"
+            ><input
+              id="q"
+              placeholder="Search files or text"
+              aria-label="Search documents" /></label
+          ><select id="type" aria-label="Filter by folder">
+            <option value="">All folders</option>
+          </select>
+        </div>
+        <div class="grid headings">
+          <span>DOCUMENT</span><span>FOLDER</span><span>TOTAL</span
+          ><span>STATUS</span><span></span>
+        </div>
+        <div id="rows"></div>
+        <div class="foot">
+          <span id="summary"></span><button id="samples">Load examples</button>
+        </div>
+      </article>
+      <footer>
+        Processed on this device · Check suggested folders and amounts before
+        confirming.
+      </footer>
+    </main>
+    <dialog id="modal">
+      <div class="bar">
+        <h2 id="heading"></h2>
+        <button id="close" aria-label="Close" data-i="x"></button>
+      </div>
+      <div id="body"></div>
+      <div id="err" role="alert"></div>
+    </dialog>
+    <script src="studio.js"></script>
+  </body>
+</html>
