@@ -1,0 +1,14 @@
+fastapi==0.141.1
+uvicorn==0.52.1
+psycopg[binary]==3.3.10
+argon2-cffi==25.1.0
+pypdfium2==5.13.0
+Pillow==13.0.0
+numpy==2.3.5
+onnxruntime==1.32.0
+tokenizers==0.22.2
+paddleocr==3.3.2
+paddlepaddle==3.2.2
+paddlex==3.3.13
+reportlab==4.4.10
+httpx==0.28.1

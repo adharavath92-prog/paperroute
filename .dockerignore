@@ -1,0 +1,12 @@
+**
+!package*.json
+!ui.jsx
+!requirements.txt
+!models.sha256
+!fetch_models.py
+!app.py
+!engine.py
+!demo.py
+!index.html
+!design.css
+!validate.py

@@ -1,0 +1,17 @@
+# Evaluation and model provenance
+
+## Local synthetic run
+36 generated digital PDFs across 12 cases, three heading classes and limited wording variations. All 36 headings classified correctly. Exact nonempty field matches 237, incorrect emitted values 0, missing values 3. Micro precision 237/237, recall 237/240. Each list of items counts once and each invoice tax object counts once. Three unrecognised date labels. An earlier run missed the supplier wording “Issued by”, which was added to the parser. These are development checks, not a blind holdout. Median PDF extraction and parsing 0.648 ms per document in this execution environment, excluding PDF generation, model inference, database and networking. A separate generated two-line PNG took 3.412 seconds including model startup. Number 284 and total INR 3100.50 were recognised. One image is insufficient to establish OCR quality.
+
+Six demo groups use 17 synthetic records. A price change, short delivery and missing receipt were flagged. Both clean groups passed (0 false alerts out of 2). A near-synonym pair was sent to review. Two duplicated inputs (normalised repeat and revised reference) caught, 0 misses and 0 false flags among three distinct uploads. Tiny samples. No estimates of population error rates.
+
+PostgreSQL 16 and FastAPI tests checked anonymous rejection, authenticated ingestion, reviewer access, denied viewer writes, cross-workspace case and vendor isolation, review logging and logout. Chromium at 375 and 1320 pixels checked the synthetic comparison, search, filtered CSV and XLSX downloads and Excel cell contents. Docker build and production load testing were not run.
+
+## Pending validation
+No consented customer records or timed manual comparison were available. No measured full operating cost per document. For a pilot, obtain permission, redact originals, separate vendors between development and evaluation, and have two reviewers independently label each field, duplicate pair and mismatch. Compare alternating manual and assisted batches of similar difficulty. Record review plus correction time, p50 and p95 latency, false positives per clean group, duplicate misses, and total hosting, storage, compute and human costs divided by processed records. Never upload those records to the demo.
+
+## Model and data review
+- https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det and https://huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec list Apache-2.0. English line recognition accuracy does not measure end-to-end field accuracy. CPU inference was tested with two threads. No GPU required for the tested samples.
+- https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2 lists Apache-2.0. We use the AVX2 quantized ONNX artifact on x86 CPU and mean pooling. Truncation at 256 wordpieces. Similarity is not probability of product identity.
+- https://huggingface.co/datasets/Divya52/indian-gst-invoices lists CC BY 4.0, synthetic and 2,000 main examples. Card inspected only. No records redistributed or scored. It does not establish performance on paired buyer orders and delivery records.
+- These licenses permit commercial uses subject to their terms. Retain required copyright, attribution, license and NOTICE information and identify modifications on redistribution. Review dependency licenses separately. Model weights are downloaded by the operator with SHA-256 verification. No resale or production clearance is implied.

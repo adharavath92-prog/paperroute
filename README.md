@@ -1,28 +1,58 @@
-# PaperRoute
+# PaperRoute Intelligence 3.0
+A review tool for Indian small businesses. Compare English INR invoices, purchase orders and goods receipts. No automated payments. Keep version 2 on main. The 3.0 branch is a separate pilot with separate storage. It cannot read version 2 accounts.
 
-[Open the live document inbox](https://adharavath92-prog.github.io/paperroute/)
+## Quick start • self-hosted pilot
+Use an x86-64 Linux machine with AVX2, Docker Compose, internet access for setup and several GB of free storage. The following starts a loopback-only demo with a persistent local PostgreSQL volume. Create .env once in a clean checkout and keep it private.
 
-A browser-based prototype for sorting invoices, purchase orders and receipts. Try the four guest examples first. Open a row to inspect the text, correct its folder and INR amount, then confirm. Only confirmed invoices contribute to the invoice total. This is not a ledger or payment authorisation system.
+    git clone --branch intelligence-v3 https://github.com/adharavath92-prog/paperroute.git
+    cd paperroute
+    umask 077
+    test -e .env || echo "DB_PASSWORD=$(openssl rand -hex 24)" >.env
+    docker compose up --build -d
+    docker compose exec web python app.py shop owner admin
+    docker compose exec web python app.py shop clerk reviewer
+    docker compose exec web python app.py shop observer viewer
 
-## Workflows
-- Paste text or import up to 20 English TXT or text-based PDFs at once. Limit per file is 5 MB, 25 PDF pages and 50,000 extracted characters. Scans need separate OCR. Some PDFs have unreliable reading order.
-- Review every new record. Duplicate checks compare lowercased text with normalised whitespace. Amounts use simple labelled INR patterns and must be checked manually.
-- Search by text, name, note or folder. Filter by status or category. Export visible rows to an unencrypted CSV, including names and notes but excluding source text.
-- Create a local account **before** importing anything to keep. Entering a workspace clears guest data. Lock when leaving. Auto-lock checks every 10 seconds after 15 minutes of inactivity while the page is running.
+Enter a different long passphrase at each prompt. Visit http://localhost:7860 in the same machine. Workspace shop, username owner. Repeat with another workspace slug to provision a separate customer. Admins edit the supplier directory, reviewers and admins import and record reviews, viewers can read and export. Vendor edits use GSTIN as key. The review note records the decision, and discrepancies remain visible. Never infer payment approval from Reviewed.
 
-## Storage limits and privacy
-Guest changes disappear on refresh. Local accounts are specific to this browser profile, device and origin. No server account, email recovery, cross-device sync or remote backup exists. A forgotten passphrase or erased browser data can permanently lose access. Keep originals separately. A CSV cannot restore source text.
+## Native setup (tested components)
+Python 3.12, Node 24, PostgreSQL 16 and Linux system libraries listed in Dockerfile. Create an empty disposable database with a dedicated database owner. Set DATABASE_URL in the process environment via a secret store. No database secrets belong in Git. Run in the checkout:
 
-Account names are visible in local storage. Each workspace stores an encrypted JSON snapshot using browser Web Crypto, PBKDF2-SHA256 (600,000 iterations, random salt) and AES-GCM with a fresh IV per save. No network upload of document content. Storage is limited by browser quota. Use one tab at a time. Other scripts hosted on the same GitHub Pages origin share storage access. This prototype has not undergone a security audit. Use redacted examples, avoid confidential or regulated data and use a separate origin before real customer pilots.
+    python -m venv .venv
+    . .venv/bin/activate
+    pip install -r requirements.txt
+    python fetch_models.py
+    npm ci
+    npm run build
+    python app.py shop owner admin
+    uvicorn app:app --host 127.0.0.1 --port 7860
 
-## How suggestions work
-A multinomial naïve Bayes model uses 12 synthetic examples, distinct known tokens, equal priors and Laplace smoothing. Suggestions require at least two recognised words, one consistent category marker and a log-score gap of 0.65. Otherwise manual choice is required. No real-world accuracy claim. Test time saved, errors per category and review rate against manual filing using consented redacted documents from unseen vendors.
+Open http://localhost:7860. Use that exact origin. The frontend only talks to its own API. For reproducible synthetic documents, run the following in a temporary private directory with demo.py on your Python path, or in an untracked checkout:
 
-## Run locally
-Serve the repository over localhost with Python 3 using python -m http.server 8095 --bind 127.0.0.1 and visit http://127.0.0.1:8095/. Use HTTPS for hosted workspaces. Direct file opening does not support all features.
+    python -c "from demo import fixture; from pathlib import Path; [Path('sample-'+d['id']+'.txt').write_text(d['text']) for d in fixture()]"
 
-## Tests
-Install playwright and reportlab with pip, run python -m playwright install chromium and run python test.py while the local server runs. Tests use temporary browser contexts at 360 and 1280 pixels. No customer records are needed.
+Import sample-0.txt, sample-1.txt and sample-2.txt. Open Deccan Office. Compare 20 × 1,650 with 20 × 1,500, a difference of INR 3,000 before taxes. Try the following three files for a short delivery. Only use generated or consented redacted data. Files are read into memory. Extracted text is persisted in PostgreSQL. Previews display extracted text only.
 
-## Sources
-Vanilla JavaScript and CSS. Bundled Mozilla PDF.js 5.4.624 and Lucide icons. See PDFJS-LICENSE.txt and LUCIDE-LICENSE.txt.
+## Input limits
+English labelled records, one document per file. TXT, PNG, JPEG, selectable or scanned PDF up to 10 pages, 3.5 MB and 50,000 characters. Provide supplier, supplier GSTIN, PO number, document number, date and one line per product in the example format. Receipts also require a unit rate in this pilot. No arbitrary table reconstruction or GST registration lookup. Example:
+
+    Tax invoice: INV-800
+    PO: PO-4100
+    Date: 10 Dec 2026
+    Supplier: Deccan Office
+    GSTIN: 36DEMOA1000A1Z0
+    Item: Printer cartridges | 20 | 1650
+    CGST: 2970
+    SGST: 2970
+    Grand total: INR 38940
+
+## How it works
+PDFium extracts embedded text. Image-only or very sparse pages use PaddleOCR. A heading recogniser classifies document type. Label patterns extract fields. Normalised exact text repeats are rejected. Same GSTIN, reference and type with different text are flagged. Grouping uses supplier GSTIN and order reference. Decimal arithmetic with half-up rounding checks totals and differences. Exact product names take priority, then greedy MiniLM cosine similarity at 0.65. Non-identical names always require review, as do OCR scores below 0.90. Neither threshold is calibrated. OCR can omit lines entirely. Multiple shipments, discounts, freight, foreign currencies and tax rounding may need manual reconciliation.
+
+## Reproduction and release
+Run python validate.py with the downloaded models. Set TEST_OCR=1 for image inference with DejaVu Sans installed. TEST_DB=1 writes synthetic records and random test users, so set DATABASE_URL to an isolated test database first. See VALIDATION.md.
+
+To create a static Space, use a separate checkout, run python demo.py with the models present, then npm ci and npm run demo. Publish only index.html, design.css, bundle.js, sample.json and the Space metadata README. The static build uses read-only synthetic data. Run npm run build again before serving the authenticated version. No model weights, credentials or uploads belong on the Space.
+
+## Pilot boundary
+Sessions expire after eight hours. Argon2id, HTTP-only cookies, strict origin checks, rate limiting and workspace-scoped SQL are implemented. This is not independently audited. The local Compose setup uses the database owner account. Before any public customer deployment add least-privilege database roles, row-level policies, isolated parsing workers, resource limits, TLS with exact ORIGIN, account revocation, retention and deletion controls, backup restoration tests and a security review. Do not expose the Compose database or use production documents.
